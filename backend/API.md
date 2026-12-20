@@ -1,4 +1,4 @@
-# Лапа · API для фронтенда
+# pet my pet · API для фронтенда
 
 Адрес по умолчанию `http://localhost:8080`. [Swagger UI](http://localhost:8080/swagger-ui/index.html) и [OpenAPI JSON](http://localhost:8080/v3/api-docs) доступны после запуска. Передавайте `Content-Type: application/json`. Валюта BYN, суммы в рублях с точностью до двух знаков. Все взносы тестовые.
 

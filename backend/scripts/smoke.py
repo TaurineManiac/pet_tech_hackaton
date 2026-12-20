@@ -34,7 +34,7 @@ def call(base, path, body=None, expected=200, key=None, post=False):
 @contextmanager
 def server(folder):
     log = folder / "server.log"
-    env = dict(os.environ, APP_SEED_DEMO="true", APP_BIND="127.0.0.1", PORT="0", DB_PATH="./db/test")
+    env = dict(os.environ, SPRING_PROFILES_ACTIVE="api", APP_SEED_DEMO="true", APP_BIND="127.0.0.1", PORT="0", DB_PATH="./db/test")
     with log.open("w") as output:
         process = Popen(["java", "-jar", str(JAR)], cwd=folder, env=env, stdout=output, stderr=STDOUT)
         try:

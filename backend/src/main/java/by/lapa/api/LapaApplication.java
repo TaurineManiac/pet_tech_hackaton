@@ -3,6 +3,7 @@ package by.lapa.api;
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.info.Info;
 import java.util.Arrays;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -12,15 +13,20 @@ import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @SpringBootApplication
-@OpenAPIDefinition(info = @Info(title = "Лапа · API", version = "1.0",
+@OpenAPIDefinition(info = @Info(title = "pet my pet · API", version = "1.0",
         description = "Каталог питомцев и прозрачные сборы. Валюта BYN. Взносы тестовые, деньги не списываются."))
 public class LapaApplication {
     public static void main(String[] args) {
-        SpringApplication.run(LapaApplication.class, args);
+        SpringApplication application = new SpringApplication(LapaApplication.class);
+        if (LapaApplication.class.getResource("/static/index.html") != null) {
+            application.setDefaultProperties(Map.of("spring.profiles.default", "web"));
+        }
+        application.run(args);
     }
 
     @Bean
-    WebMvcConfigurer webConfig(@Value("${app.allowed-origins}") String origins) {
+    WebMvcConfigurer webConfig(@Value("${app.allowed-origins}") String origins,
+                               @Value("${app.gallery:false}") boolean gallery) {
         String[] allowed = Arrays.stream(origins.split(",")).map(String::trim)
                 .filter(origin -> !origin.isBlank()).toArray(String[]::new);
         return new WebMvcConfigurer() {
@@ -33,7 +39,8 @@ public class LapaApplication {
 
             @Override
             public void addViewControllers(ViewControllerRegistry registry) {
-                registry.addRedirectViewController("/", "/swagger-ui/index.html");
+                if (gallery) registry.addViewController("/").setViewName("forward:/index.html");
+                else registry.addRedirectViewController("/", "/swagger-ui/index.html");
             }
         };
     }
