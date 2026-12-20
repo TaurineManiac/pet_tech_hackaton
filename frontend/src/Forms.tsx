@@ -14,6 +14,7 @@ import {
   type NewPet,
   type Pet,
   type Species,
+  type Submission,
 } from './api'
 import { age, amount, errorText, money, readSaved, saveLocal, species } from './helpers'
 import { Dialog, Fave, Funding, Photo } from './ui'
@@ -66,11 +67,21 @@ function Failure({ reason }: { reason: unknown }) {
   ) : null
 }
 
-export function AddPet({ show, close, notify }: Show & Close & Notify) {
+export function AddPet({
+  show,
+  close,
+  notify,
+  admin,
+  submitted,
+}: Show & Close & Notify & { admin: boolean; submitted: () => void }) {
   const [error, setError] = useState('')
   const [ageUnit, unit] = useState('years')
-  const save = usePost<NewPet, Pet>('/pets', (pet) => {
-    show({ type: 'pet', pet })
+  const save = usePost<NewPet, Pet | Submission>(admin ? '/pets' : '/pet-requests', (result) => {
+    if ('state' in result) {
+      submitted()
+      return
+    }
+    show({ type: 'pet', pet: result })
     notify('Питомец появился в каталоге')
   })
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -105,6 +116,11 @@ export function AddPet({ show, close, notify }: Show & Close & Notify) {
     <Dialog label="Добавить питомца" close={close} busy={save.isPending}>
       <form className="modal-body" onSubmit={submit}>
         <h2>Добавить питомца</h2>
+        {!admin && (
+          <p className="hint">
+            Питомец появится в каталоге после проверки. Статус анкеты будет в разделе «Мои заявки».
+          </p>
+        )}
         <div className="pair">
           <label>
             Имя
@@ -186,7 +202,8 @@ export function AddPet({ show, close, notify }: Show & Close & Notify) {
         </label>
         <Failure reason={error || save.error} />
         <button type="submit" disabled={save.isPending} className="button yellow">
-          {save.isPending ? 'Добавляем…' : 'Добавить в каталог'} <ArrowRight size={18} />
+          {save.isPending ? 'Сохраняем…' : admin ? 'Добавить в каталог' : 'Отправить на проверку'}{' '}
+          <ArrowRight size={18} />
         </button>
       </form>
     </Dialog>
@@ -200,7 +217,8 @@ export function Detail({
   selected,
   toggle,
   exact,
-}: { original: Pet; exact: boolean; selected: boolean; toggle: () => void } & Show & Close) {
+  owns,
+}: { original: Pet; owns: boolean; exact: boolean; selected: boolean; toggle: () => void } & Show & Close) {
   const query = useQueryClient()
   const { data: pet = original, isError } = useQuery({
     queryKey: ['pet', original.id],
@@ -252,7 +270,16 @@ export function Detail({
               Не удалось обновить информацию о питомце.
             </p>
           )}
-          {pet.remainingAmount > 0 ? (
+          {owns && (
+            <div className="info">
+              <House size={17} />
+              <span>
+                Твоя публикация. Отметок «Забрать в семью» — {pet.interestCount}. Свой сбор нельзя
+                пополнить.
+              </span>
+            </div>
+          )}
+          {owns && pet.remainingAmount > 0 ? null : pet.remainingAmount > 0 ? (
             <button className="button yellow" onClick={() => show({ type: 'donate', pet, exact })}>
               {exact ? 'Внести ' + money(pet.remainingAmount) : 'Помочь'} <Heart size={18} />
             </button>
@@ -261,27 +288,38 @@ export function Detail({
               <Check size={19} /> Сбор закрыт
             </p>
           )}
-          <button
-            className="button soft"
-            onClick={() => request.mutate()}
-            disabled={sent || request.isPending}
-          >
-            {sent ? <Check size={18} /> : <House size={18} />}
-            {sent ? 'Интерес отмечен' : request.isPending ? 'Сохраняем…' : 'Забрать в семью'}
-          </button>
-          <p className="hint">
-            {sent
-              ? 'Спасибо! Мы сохранили отметку. В демоверсии контакты приюту не передаются.'
-              : 'Кнопка отметит твой интерес. Питомец продолжит искать дом.'}
-          </p>
-          <Failure reason={request.error} />
+          {!owns && (
+            <>
+              <button
+                className="button soft"
+                onClick={() => request.mutate()}
+                disabled={sent || request.isPending}
+              >
+                {sent ? <Check size={18} /> : <House size={18} />}
+                {sent ? 'Интерес отмечен' : request.isPending ? 'Сохраняем…' : 'Забрать в семью'}
+              </button>
+              <p className="hint">
+                {sent
+                  ? 'Спасибо! Мы сохранили отметку. В демоверсии контакты приюту не передаются.'
+                  : 'Кнопка отметит твой интерес. Питомец продолжит искать дом.'}
+              </p>
+              <Failure reason={request.error} />
+            </>
+          )}
         </div>
       </div>
     </Dialog>
   )
 }
 
-export function Donate({ pet, exact, show, close }: { pet: Pet; exact: boolean } & Show & Close) {
+export function Donate({ pet: initial, exact, show, close }: { pet: Pet; exact: boolean } & Show & Close) {
+  const { data: pet = initial } = useQuery({
+    queryKey: ['pet', initial.id],
+    queryFn: () => api.pet(initial.id),
+    refetchOnMount: 'always',
+    initialData: initial,
+    refetchInterval: 5000,
+  })
   const [value, set] = useState(String(exact ? pet.remainingAmount : Math.min(10, pet.remainingAmount)))
   const [anonymous, toggle] = useState(false)
   const [error, setError] = useState('')
@@ -394,10 +432,12 @@ export function Donate({ pet, exact, show, close }: { pet: Pet; exact: boolean }
           Тестовый взнос. Деньги не спишутся.
         </div>
         <Failure reason={error || save.error} />
-        <button type="submit" className="button yellow" disabled={save.isPending}>
-          {save.isPending
-            ? 'Сохраняем…'
-            : 'Помочь' + (amount(value) > 0 ? ' на ' + money(amount(value)) : '')}
+        <button type="submit" className="button yellow" disabled={save.isPending || !pet.remainingAmount}>
+          {!pet.remainingAmount
+            ? 'Сбор уже закрыт'
+            : save.isPending
+              ? 'Сохраняем…'
+              : 'Помочь' + (amount(value) > 0 ? ' на ' + money(amount(value)) : '')}
         </button>
       </form>
     </Dialog>

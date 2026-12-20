@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Map;
+import java.util.UUID;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -24,6 +27,13 @@ import org.springframework.transaction.annotation.Transactional;
         "app.allowed-origins=http://localhost:5173"})
 @Transactional
 class LapaApiTest {
+    private static final String ADMIN_PASSWORD = UUID.randomUUID().toString();
+
+    @DynamicPropertySource
+    static void adminPassword(DynamicPropertyRegistry registry) {
+        registry.add("APP_ADMIN_PASSWORD", () -> ADMIN_PASSWORD);
+    }
+
     @Autowired MockMvc http;
     @Autowired ObjectMapper json;
 
@@ -31,8 +41,95 @@ class LapaApiTest {
         {"name":" Боня ","species":"DOG","ageMonths":0,"description":"Сбор на обследование",
          "shelter":"Друг","targetAmount":50.00,"city":"Минск"}""";
 
+    private String adminToken;
+    private String userToken;
+
+    private String token(String action, String login, String password) throws Exception {
+        var response = http.perform(post("/api/auth/" + action).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("login", login, "password", password))))
+                .andExpect(status().is2xxSuccessful()).andReturn().getResponse();
+        return "Bearer " + json.readTree(response.getContentAsString()).get("token").asText();
+    }
+
+    @org.junit.jupiter.api.BeforeEach
+    void signIn() throws Exception {
+        adminToken = token("login", "admin", ADMIN_PASSWORD);
+        userToken = token("register", "user1", UUID.randomUUID().toString());
+    }
+
+    @Test
+    void webSessionRequiresClientHeaderAndCanBeRevoked() throws Exception {
+        String path = "/api/auth/session";
+        var response = http.perform(post("/api/auth/login").header("X-Pet-Client", "web")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("login", "ADMIN", "password", ADMIN_PASSWORD))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(jsonPath("$.user.admin").value(true))
+                .andExpect(header().string("Set-Cookie", allOf(containsString("HttpOnly"),
+                        containsString("SameSite=Strict"), containsString("Path=/api"))))
+                .andReturn().getResponse();
+        var cookie = response.getCookie(Auth.COOKIE);
+        http.perform(get(path).cookie(cookie)).andExpect(jsonPath("$.user").value(nullValue()));
+        http.perform(get(path).header("X-Pet-Client", "web").cookie(cookie))
+                .andExpect(jsonPath("$.user.login").value("admin"));
+        http.perform(post("/api/auth/logout").header("X-Pet-Client", "web").cookie(cookie))
+                .andExpect(status().isNoContent()).andExpect(cookie().maxAge(Auth.COOKIE, 0));
+        http.perform(get("/api/auth/me").header("X-Pet-Client", "web").cookie(cookie))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void separateDonorsCanReuseTheSameClientKey() throws Exception {
+        long id = pet();
+        var request = "{\"petId\":" + id + ",\"amount\":5,\"anonymous\":true}";
+        String another = token("register", "supporter", UUID.randomUUID().toString());
+        for (String auth : new String[]{userToken, another}) {
+            for (int result : new int[]{201, 200}) {
+                http.perform(post("/api/donations").header("Authorization", auth)
+                        .header("Idempotency-Key", "first").contentType(MediaType.APPLICATION_JSON)
+                        .content(request)).andExpect(status().is(result));
+            }
+        }
+        http.perform(get("/api/stats")).andExpect(jsonPath("$.totalCollected").value(10));
+    }
+
+    @Test
+    void moderationAndOwnership() throws Exception {
+        http.perform(post("/api/pets").header("Authorization", userToken)
+                .contentType(MediaType.APPLICATION_JSON).content(PET)).andExpect(status().isForbidden());
+        var created = send("/api/pet-requests", PET).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.state").value("PENDING")).andReturn().getResponse();
+        long requestId = json.readTree(created.getContentAsString()).get("id").asLong();
+        http.perform(get("/api/pets")).andExpect(jsonPath("$").isEmpty());
+        String action = "/api/admin/pet-requests/" + requestId + "/approve";
+        http.perform(post(action).header("Authorization", userToken)).andExpect(status().isForbidden());
+        var accepted = http.perform(post(action).header("Authorization", adminToken))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        long id = json.readTree(accepted.getContentAsString()).get("petId").asLong();
+        http.perform(post(action).header("Authorization", adminToken)).andExpect(status().isConflict());
+        donate(id, "1").andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("OWN_PET"));
+        String anon = "{\"petId\":" + id + ",\"amount\":1,\"anonymous\":true}";
+        send("/api/donations", anon).andExpect(status().isForbidden());
+        http.perform(post("/api/donations").contentType(MediaType.APPLICATION_JSON).content(anon))
+                .andExpect(status().isUnauthorized());
+        userToken = token("register", "user2", UUID.randomUUID().toString());
+        send("/api/donations", anon).andExpect(status().isCreated()).andExpect(jsonPath("$.donorName").value(nullValue()));
+        http.perform(get("/api/pet-requests/mine").header("Authorization", userToken)).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void rejectAndLogout() throws Exception {
+        var response = send("/api/pet-requests", PET).andReturn().getResponse();
+        long id = json.readTree(response.getContentAsString()).get("id").asLong();
+        http.perform(post("/api/admin/pet-requests/" + id + "/reject").header("Authorization", adminToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("REJECTED"));
+        http.perform(get("/api/pets")).andExpect(jsonPath("$").isEmpty());
+        http.perform(post("/api/auth/logout").header("Authorization", userToken)).andExpect(status().isNoContent());
+        http.perform(get("/api/auth/me").header("Authorization", userToken)).andExpect(status().isUnauthorized());
+    }
+
     private ResultActions send(String path, String body) throws Exception {
-        return http.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body));
+        return http.perform(post(path).header("Authorization", path.equals("/api/pets") || path.equals("/api/expenses") ? adminToken : userToken).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private long pet() throws Exception {
@@ -52,7 +149,7 @@ class LapaApiTest {
     }
 
     private ResultActions expense(long id, String amount, String key) throws Exception {
-        return http.perform(post("/api/expenses").contentType(MediaType.APPLICATION_JSON)
+        return http.perform(post("/api/expenses").header("Authorization", adminToken).contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", key).content("""
                 {"petId":%d,"amount":%s,"title":"Корм","category":"FOOD"}""".formatted(id, amount)));
     }
@@ -113,12 +210,12 @@ class LapaApiTest {
         String body = """
             {"petId":%d,"amount":10,"isAnonymous":true,"donorName":"Не сохранять"}""".formatted(pet);
         for (int expected : new int[]{201, 200}) {
-            http.perform(post("/api/donations").header("Idempotency-Key", "receipt-1")
+            http.perform(post("/api/donations").header("Authorization", userToken).header("Idempotency-Key", "receipt-1")
                     .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().is(expected)).andExpect(jsonPath("$.anonymous").value(true))
                     .andExpect(jsonPath("$.donorName").value(nullValue()));
         }
-        http.perform(post("/api/donations").header("Idempotency-Key", "receipt-1")
+        http.perform(post("/api/donations").header("Authorization", userToken).header("Idempotency-Key", "receipt-1")
                 .contentType(MediaType.APPLICATION_JSON).content(body.replace(":10,", ":11,")))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
         http.perform(get("/api/donations")).andExpect(jsonPath("$", hasSize(1)))

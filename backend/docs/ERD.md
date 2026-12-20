@@ -4,11 +4,29 @@
 
 ```mermaid
 erDiagram
+    accounts ||--o{ pet_requests : "подаёт"
+    accounts |o..o{ pets : "автор"
+    pet_requests |o..o| pets : "публикуется"
+    accounts {
+        BIGINT id PK
+        VARCHAR login UK
+        VARCHAR password_hash
+    }
+    pet_requests {
+        BIGINT id PK
+        BIGINT applicant_id FK
+        VARCHAR payload "JSON"
+        ENUM state
+        BIGINT pet_id "после публикации"
+        TIMESTAMP_TZ submitted_at
+        TIMESTAMP_TZ reviewed_at
+    }
     pets ||--o{ donations : "получает"
     pets ||--o{ expenses : "расходы"
     pets ||--o{ adoption_requests : "интерес"
     pets {
         BIGINT id PK
+        BIGINT owner_id "автор публикации"
         VARCHAR name
         ENUM species
         INTEGER age_months
@@ -53,6 +71,7 @@ erDiagram
 
 ## Как читать связи
 
+- Поля `pets.owner_id` и `pet_requests.pet_id` связаны логически. У демонстрационных питомцев автор отсутствует, у публикаций администратора его ID равен −1.
 - `pets.id` — первичный ключ. Каждая из трёх зависимых таблиц хранит обязательный внешний ключ `pet_id`.
 - В каждой зависимой таблице пара `(pet_id, request_key)` уникальна при заданном ключе. Повтор операции с тем же ключом не создаёт дубликат.
 - `adoption_requests` фиксирует только интерес. Запись не означает, что питомец уже нашёл дом.

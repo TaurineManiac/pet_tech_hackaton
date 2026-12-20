@@ -14,6 +14,9 @@ interface PetRepository extends JpaRepository<Pet, Long> {
     @Query("select p from Pet p where p.id = :id")
     Optional<Pet> lockById(@Param("id") long id);
 
+    @Query("select p.id from Pet p where p.ownerId = :ownerId")
+    List<Long> ownedIds(@Param("ownerId") long ownerId);
+
     // Separate aggregates prevent a donation from being counted once per expense or request.
     @Query("""
         select p as pet,

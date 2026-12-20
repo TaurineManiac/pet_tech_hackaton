@@ -1,18 +1,65 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, ChevronUp, Heart, Menu, Plus, X } from 'lucide-react'
+import { CheckCircle2, ChevronUp, Heart, Menu, Plus, UserRound, X } from 'lucide-react'
 import { Catalog, Help } from './Catalog'
 import { AddExpense, AddPet, Detail, Donate, Thanks, type Popup } from './Forms'
 import { Report } from './Report'
 import { initialFilters, readSaved, saveLocal } from './helpers'
 import { Logo } from './ui'
-import type { Pet } from './api'
+import { api, guest, type Identity, type Pet } from './api'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { SignIn, Account } from './Account'
 
 function getPage() {
+  if (location.hash === '#account') return 'account'
   return location.hash === '#report' ? 'report' : location.hash === '#favorites' ? 'favorites' : 'pets'
 }
 export default function App() {
   const [page, setPage] = useState(getPage)
   const [modal, show] = useState<Popup | null>(null)
+  const [signin, signIn] = useState(false)
+  const client = useQueryClient()
+  const session = useQuery({
+    queryKey: ['identity'],
+    queryFn: api.identity,
+    refetchInterval: 15000,
+    refetchOnWindowFocus: 'always',
+    retry: 1,
+  })
+  const { user, ownedPetIds } = session.data ?? guest
+  const mustLogin = !user && (modal?.type === 'add' || modal?.type === 'donate')
+  const loginNeeded = signin || mustLogin
+  function account() {
+    menu(false)
+    if (!user) signIn(true)
+    else {
+      location.hash = '#account'
+      nav()
+    }
+  }
+  function mine() {
+    close()
+    location.hash = '#account'
+    nav()
+    notify('Анкета отправлена на проверку')
+  }
+  async function signedIn(identity: Identity) {
+    await client.cancelQueries({ queryKey: ['identity'] })
+    client.removeQueries({ queryKey: ['requests'] })
+    client.setQueryData(['identity'], identity)
+    signIn(false)
+    if (modal?.type === 'donate' && identity.ownedPetIds.includes(modal.pet.id)) open(modal.pet)
+    if (!modal) notify('Вход выполнен')
+  }
+  useEffect(() => {
+    const expired = () => {
+      client.setQueryData(['identity'], guest)
+      client.removeQueries({ queryKey: ['requests'] })
+      show(null)
+      signIn(true)
+    }
+    window.addEventListener('pmp:expired', expired)
+    return () => window.removeEventListener('pmp:expired', expired)
+  }, [client])
   const [mobile, menu] = useState(false)
   const [toast, notify] = useState('')
   const [filters, update] = useState(initialFilters)
@@ -28,6 +75,7 @@ export default function App() {
     notify(fav ? 'Убрали из избранного' : 'Добавили в избранное')
   }
   function close() {
+    signIn(false)
     show(null)
   }
   function goHome() {
@@ -66,7 +114,13 @@ export default function App() {
   useEffect(() => {
     document.title =
       'pet my pet · ' +
-      (page === 'report' ? 'Отчёт о помощи' : page === 'favorites' ? 'Избранное' : 'Помощь питомцам')
+      (page === 'account'
+        ? 'Личный кабинет'
+        : page === 'report'
+          ? 'Отчёт о помощи'
+          : page === 'favorites'
+            ? 'Избранное'
+            : 'Помощь питомцам')
   }, [page])
   return (
     <>
@@ -113,6 +167,15 @@ export default function App() {
               <span>Добавить питомца</span>
             </button>
             <button
+              className={'button login-link ' + (user ? 'signed' : '')}
+              aria-label={user ? 'Личный кабинет' : 'Войти'}
+              title={user?.login ?? 'Войти'}
+              onClick={account}
+            >
+              <UserRound size={20} />
+              <span>{user ? (user.admin ? 'Модерация' : 'Кабинет') : 'Войти'}</span>
+            </button>
+            <button
               className="icon burger"
               aria-expanded={mobile}
               aria-controls="nav"
@@ -128,11 +191,39 @@ export default function App() {
         <button type="button" className="shade" onClick={() => menu(false)} aria-label="Свернуть меню" />
       )}
       <main className="wrap">
-        {page === 'report' ? (
-          <Report open={open} expense={() => show({ type: 'expense' })} />
+        {page === 'account' ? (
+          user ? (
+            <Account
+              key={user.id}
+              user={user}
+              add={() => show({ type: 'add' })}
+              notify={notify}
+              loggedOut={() => {
+                close()
+                location.hash = '#pets'
+                notify('Вы вышли из аккаунта')
+              }}
+            />
+          ) : (
+            <div className="empty">
+              <UserRound size={38} />
+              <h3>{session.isLoading ? 'Проверяем вход…' : 'Личный кабинет'}</h3>
+              {!session.isLoading && (
+                <>
+                  <p>Войди, чтобы посмотреть свои заявки.</p>
+                  <button className="button dark" onClick={account}>
+                    Войти в аккаунт
+                  </button>
+                </>
+              )}
+            </div>
+          )
+        ) : page === 'report' ? (
+          <Report open={open} expense={user?.admin ? () => show({ type: 'expense' }) : undefined} />
         ) : (
           <Catalog
             key={page}
+            owned={ownedPetIds}
             favorites={saved}
             onlyFav={page === 'favorites'}
             toggle={toggle}
@@ -150,8 +241,17 @@ export default function App() {
           <ChevronUp />
         </button>
       </footer>
-      {modal?.type === 'add' && (
+      {loginNeeded && (
+        <SignIn
+          close={close}
+          reason={modal?.type === 'add' ? 'add' : modal?.type === 'donate' ? 'donate' : 'account'}
+          done={signedIn}
+        />
+      )}
+      {user && modal?.type === 'add' && (
         <AddPet
+          admin={user.admin}
+          submitted={mine}
           close={close}
           show={(p) => {
             if (page !== 'pets') {
@@ -167,6 +267,7 @@ export default function App() {
       {modal?.type === 'help' && <Help close={close} home={goHome} />}
       {modal?.type === 'pet' && (
         <Detail
+          owns={ownedPetIds.includes(modal.pet.id)}
           original={modal.pet}
           close={close}
           show={show}
@@ -175,11 +276,13 @@ export default function App() {
           toggle={() => toggle(modal.pet)}
         />
       )}
-      {modal?.type === 'donate' && <Donate pet={modal.pet} exact={modal.exact} show={show} close={close} />}
+      {user && modal?.type === 'donate' && (
+        <Donate pet={modal.pet} exact={modal.exact} show={show} close={close} />
+      )}
       {modal?.type === 'thanks' && (
         <Thanks pet={modal.pet} value={modal.amount} close={close} home={goHome} />
       )}
-      {modal?.type === 'expense' && <AddExpense close={close} notify={notify} />}
+      {user?.admin && modal?.type === 'expense' && <AddExpense close={close} notify={notify} />}
       <div className="toasts" role="status" aria-live="polite">
         {toast && (
           <div key={toast}>

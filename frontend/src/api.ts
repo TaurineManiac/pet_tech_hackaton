@@ -65,6 +65,18 @@ export type Report = {
   expenses: Expense[]
 }
 
+export type User = { id: number; login: string; admin: boolean }
+export type Identity = { user: User | null; ownedPetIds: number[] }
+export const guest: Identity = { user: null, ownedPetIds: [] }
+export type Submission = {
+  id: number
+  applicant: string
+  pet: NewPet
+  state: 'PENDING' | 'APPROVED' | 'REJECTED'
+  petId: number | null
+  submittedAt: string
+  reviewedAt: string | null
+}
 export class ApiError extends Error {
   fields: Record<string, string>
   constructor(message: string, fields: Record<string, string> = {}) {
@@ -76,10 +88,19 @@ export class ApiError extends Error {
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   let response: Response
   try {
-    response = await fetch('/api' + url, { signal: AbortSignal.timeout(12000), ...init })
+    const headers = new Headers(init.headers)
+    headers.set('X-Pet-Client', 'web')
+    response = await fetch('/api' + url, {
+      signal: AbortSignal.timeout(12000),
+      credentials: 'same-origin',
+      ...init,
+      headers,
+    })
   } catch {
     throw new ApiError('Сервер не отвечает. Проверь подключение и повтори попытку.')
   }
+  if (response.status === 204) return undefined as T
+  if (response.status === 401 && !url.startsWith('/auth/')) window.dispatchEvent(new Event('pmp:expired'))
   const data = await response.json().catch(() => null)
   if (!response.ok || !data)
     throw new ApiError(data?.message || 'Не удалось загрузить данные. Попробуй ещё раз.', data?.fields)
@@ -87,6 +108,8 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  identity: () => request<Identity>('/auth/session'),
+  requests: (admin: boolean) => request<Submission[]>(admin ? '/admin/pet-requests' : '/pet-requests/mine'),
   pet: (id: number) => request<Pet>('/pets/' + id),
   pets: () => request<Pet[]>('/pets'),
   report: () => request<Report>('/stats'),

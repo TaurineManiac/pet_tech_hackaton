@@ -204,6 +204,7 @@ const types = [
   ['OTHER', 'Другие', Rabbit],
 ] as const
 type Props = {
+  owned: number[]
   favorites: number[]
   onlyFav: boolean
   toggle: (pet: Pet) => void
@@ -213,12 +214,14 @@ type Props = {
   update: (f: Filters) => void
 }
 
-export function Catalog({ favorites, onlyFav, toggle, open, donate, filters, update }: Props) {
+export function Catalog({ favorites, owned, onlyFav, toggle, open, donate, filters, update }: Props) {
   const { data, isError, refetch } = usePets()
   const target = useRef<HTMLDivElement>(null)
   const [panel, setPanel] = useState(false)
   const deferQuery = useDeferredValue(filters.query)
-  const pets = (data || []).filter((p) => !onlyFav || favorites.includes(p.id))
+  const pets = (data || []).filter(
+    (p) => (!onlyFav || favorites.includes(p.id)) && (!filters.budget || !owned.includes(p.id)),
+  )
   const list = filterList(pets, { ...filters, query: deferQuery })
   const cities = [...new Set(pets.map((p) => p.city).filter((v): v is string => !!v))].sort()
   const count = [filters.age, filters.city, filters.state].filter(Boolean).length
@@ -241,7 +244,7 @@ export function Catalog({ favorites, onlyFav, toggle, open, donate, filters, upd
             <div className="search">
               <Search size={19} />
               <input
-                placeholder="Имя, приют или город"
+                placeholder="Поиск питомца"
                 aria-label="Поиск по имени, приюту или городу"
                 value={filters.query}
                 maxLength={150}
@@ -352,6 +355,7 @@ export function Catalog({ favorites, onlyFav, toggle, open, donate, filters, upd
               <Card
                 pet={pet}
                 key={pet.id}
+                owned={owned.includes(pet.id)}
                 eager={i < 3}
                 open={() => open(pet)}
                 donate={() => donate(pet, !!filters.budget)}
@@ -389,7 +393,10 @@ export function Help({ close, home }: { close: () => void; home: () => void }) {
           <Check />
           <section>
             <h3>Поддержи сбор</h3>
-            <p>Укажи имя или помоги анонимно. Все взносы тестовые, деньги с карты не списываются.</p>
+            <p>
+              Войди в аккаунт, укажи имя или помоги анонимно. Все взносы тестовые, деньги с карты не
+              списываются.
+            </p>
           </section>
         </div>
         <div>

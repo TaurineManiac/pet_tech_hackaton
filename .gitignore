@@ -8,3 +8,5 @@
 *.trace.db
 *.lock.db
 /data/
+
+admin-password

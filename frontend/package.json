@@ -3,16 +3,19 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "engines": { "node": ">=22.13.0" },
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "format": "prettier --write src scripts tests vite.config.ts index.html",
+    "format": "prettier --write src scripts tests e2e playwright.config.ts vite.config.ts index.html",
     "package": "npm run build && node scripts/start.mjs --package-only",
-    "start": "npm run build && node scripts/start.mjs"
+    "start": "npm run build && node scripts/start.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.2",
@@ -22,6 +25,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

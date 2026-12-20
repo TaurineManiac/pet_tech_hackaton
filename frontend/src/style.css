@@ -2108,3 +2108,276 @@ button.report-row:hover {
     scroll-behavior: auto !important;
   }
 }
+/* Sign-in, private requests and moderation */
+.head-actions .login-link {
+  background: var(--gray);
+  padding-inline: 16px;
+}
+.head-actions .login-link.signed {
+  background: var(--ink);
+  color: white;
+}
+.login-form .login-pic {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--yellow);
+}
+.login-pic img {
+  width: 96%;
+  margin: 5px auto 0;
+}
+.login-form .hint {
+  margin-top: -10px;
+  font-size: 15px;
+}
+.pass {
+  position: relative;
+}
+.modal-body .pass input:not([type='checkbox']) {
+  padding-right: 54px;
+}
+.pass button {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  bottom: 3px;
+  right: 4px;
+  width: 42px;
+  height: 42px;
+  color: var(--muted);
+  border-radius: 12px;
+}
+.alt-login {
+  font-weight: 730;
+  font-size: 15px;
+  min-height: 38px;
+}
+.alt-login:hover {
+  text-decoration: underline;
+}
+.account-page {
+  max-width: 920px;
+  margin-inline: auto;
+}
+.account-head,
+.account-summary,
+.review-title,
+.review-sum,
+.review-controls,
+.account-buttons {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  justify-content: space-between;
+}
+.account-head p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  margin-top: 10px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.account-summary {
+  background: var(--gray);
+  padding: 24px;
+  border-radius: 24px;
+  margin: 30px 0;
+}
+.account-summary p {
+  line-height: 1.55;
+  font-size: 16px;
+  color: #41434a;
+  max-width: 56ch;
+  text-wrap: pretty;
+}
+.account-buttons {
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+.account-buttons .soft {
+  background: white;
+}
+.review-row {
+  display: grid;
+  gap: 15px;
+  margin: 16px 0;
+  padding: 26px 28px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  overflow-wrap: anywhere;
+}
+.review-title .hint {
+  margin-top: 4px;
+}
+.review-row .meta {
+  font-size: 15px;
+}
+.review-row .state {
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 730;
+  border-radius: 18px;
+  background: #fff0a7;
+  flex: none;
+}
+.review-row .APPROVED {
+  background: #def8e9;
+  color: var(--green);
+}
+.review-row .REJECTED,
+.review-row .reject {
+  color: #942736;
+  background: #ffebef;
+}
+.review-sum a {
+  font-size: 14px;
+  text-decoration: underline;
+}
+.submitted-story {
+  white-space: pre-wrap;
+  max-height: 15rem;
+  overflow: auto;
+  line-height: 1.58;
+}
+.review-controls {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.review-controls > span {
+  margin-right: auto;
+}
+@media (max-width: 1100px) {
+  .head-actions .login-link {
+    width: 46px;
+    padding: 0;
+  }
+  .login-link span {
+    display: none;
+  }
+  .head-actions {
+    gap: 9px;
+  }
+}
+@media (min-width: 836px) and (max-width: 945px) {
+  .head {
+    gap: 17px;
+  }
+  .head nav {
+    gap: 16px;
+  }
+  .head nav a,
+  .head nav button {
+    font-size: 14px;
+  }
+  .head .add {
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+}
+@media (min-width: 701px) and (max-width: 760px) {
+  .mascot img {
+    width: 87%;
+    left: 52%;
+  }
+}
+@media (max-width: 700px) {
+  .head-actions .login-link {
+    width: 40px;
+    min-height: 40px;
+    border-radius: 13px;
+  }
+  .account-page {
+    margin-top: 18px;
+  }
+  .account-head h1 {
+    font-size: 28px;
+  }
+  .account-head .button {
+    font-size: 14px;
+    padding: 0 14px;
+  }
+  .account-summary {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 18px;
+    border-radius: 20px;
+    margin: 20px 0;
+  }
+  .account-summary p {
+    font-size: 15px;
+  }
+  .review-row {
+    padding: 18px;
+    gap: 13px;
+  }
+  .review-controls {
+    gap: 8px;
+  }
+  .review-controls > span {
+    width: 100%;
+  }
+  .review-controls button {
+    flex: auto;
+    font-size: 14px;
+    padding: 0 10px;
+  }
+  .review-row .state {
+    font-size: 12px;
+  }
+  .review-title h3 {
+    font-size: 21px;
+  }
+}
+@media (max-width: 391px) {
+  .head .logo {
+    font-size: 20px;
+    gap: 6px;
+  }
+  .head .logo img {
+    width: 32px;
+    height: 32px;
+  }
+  .head-actions {
+    gap: 5px;
+  }
+  .head .icon,
+  .head .add,
+  .head-actions .login-link {
+    width: 37px;
+    min-height: 37px;
+    height: 37px;
+  }
+}
+@media (max-width: 355px) {
+  .head .logo {
+    font-size: 18px;
+    gap: 4px;
+  }
+  .head .logo img {
+    width: 28px;
+    height: 28px;
+  }
+  .head .icon,
+  .head .add,
+  .head-actions .login-link {
+    width: 35px;
+    height: 35px;
+    min-height: 35px;
+  }
+  .account-head {
+    align-items: flex-start;
+  }
+  .account-head .button {
+    padding: 0 10px;
+  }
+  .review-controls .button {
+    font-size: 13px;
+  }
+}

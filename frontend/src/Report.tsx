@@ -36,7 +36,7 @@ function History({ pets }: { pets: Pet[] }) {
   )
 }
 
-export function Report({ open, expense }: { open: (pet: Pet) => void; expense: () => void }) {
+export function Report({ open, expense }: { open: (pet: Pet) => void; expense?: () => void }) {
   const { data, isError, refetch } = useReport()
   const [tab, change] = useState('По питомцам')
   if (!data) return isError ? <LoadError retry={refetch} /> : <Skeleton />
@@ -47,7 +47,7 @@ export function Report({ open, expense }: { open: (pet: Pet) => void; expense: (
           <h1>Отчёт о помощи</h1>
           <p>Все взносы и расходы тестовые. Суммы указаны в BYN.</p>
         </div>
-        {data.balance > 0 && (
+        {expense && data.balance > 0 && (
           <button className="button soft" onClick={expense}>
             <Plus size={19} />
             Записать расход

@@ -8,7 +8,7 @@ class ApiProblem extends RuntimeException {
     final String code;
     final Map<String, String> fields;
 
-    private ApiProblem(HttpStatus status, String code, String message, Map<String, String> fields) {
+    ApiProblem(HttpStatus status, String code, String message, Map<String, String> fields) {
         super(message);
         this.status = status;
         this.code = code;

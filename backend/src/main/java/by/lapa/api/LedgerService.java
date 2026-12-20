@@ -3,6 +3,10 @@ package by.lapa.api;
 import static by.lapa.api.ApiModels.*;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
@@ -36,9 +40,24 @@ class LedgerService {
         return pets.lockById(petId).orElseThrow(ApiProblem::petNotFound);
     }
 
+    // A retry belongs to one donor. Keep the stored key bounded and omit raw account IDs.
+    private static String donationKey(Long actorId, String key) {
+        if (actorId == null || key == null) return key;
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest((actorId + ":" + key).getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
     @Transactional
-    public Result<DonationView> donate(CreateDonation input, String key) {
+    public Result<DonationView> donate(CreateDonation input, String key, Long actorId) {
         Pet pet = lock(input.petId(), key);
+        if (pet.ownerId != null && pet.ownerId.equals(actorId)) {
+            throw Auth.forbidden("OWN_PET", "Нельзя пожертвовать своему питомцу.");
+        }
+        key = donationKey(actorId, key);
         Donation next = new Donation(pet, key, input);
         if (key != null) {
             var existing = donations.findByPetIdAndRequestKey(pet.id, key);

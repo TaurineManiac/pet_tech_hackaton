@@ -17,13 +17,15 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api")
-@Tag(name = "Лапа")
+@Tag(name = "pet my pet")
 class LapaController {
+    private final Auth auth;
     private final PetService catalog;
     private final LedgerService ledger;
     private final PetRepository pets;
 
-    LapaController(PetService catalog, LedgerService ledger, PetRepository pets) {
+    LapaController(PetService catalog, LedgerService ledger, PetRepository pets, Auth auth) {
+        this.auth = auth;
         this.catalog = catalog;
         this.ledger = ledger;
         this.pets = pets;
@@ -51,11 +53,12 @@ class LapaController {
         return catalog.get(id);
     }
 
+    @io.swagger.v3.oas.annotations.security.SecurityRequirement(name="session")
     @PostMapping("/pets")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Добавить питомца")
     public PetView create(@Valid @RequestBody CreatePet request) {
-        return catalog.create(request);
+        return catalog.create(request, auth.admin().id());
     }
 
     @PostMapping("/pets/{id}/interest")
@@ -65,11 +68,12 @@ class LapaController {
         return response(ledger.markInterest(id, key));
     }
 
+    @io.swagger.v3.oas.annotations.security.SecurityRequirement(name="session")
     @PostMapping("/donations")
     @Operation(summary = "Сделать тестовый взнос без списания денег")
     public ResponseEntity<DonationView> donate(@Valid @RequestBody CreateDonation request,
             @RequestHeader(name = "Idempotency-Key", required = false) String key) {
-        return response(ledger.donate(request, key));
+        return response(ledger.donate(request, key, auth.current().id()));
     }
 
     @GetMapping("/donations")
@@ -78,10 +82,12 @@ class LapaController {
         return ledger.donationHistory(petId);
     }
 
+    @io.swagger.v3.oas.annotations.security.SecurityRequirement(name="session")
     @PostMapping("/expenses")
     @Operation(summary = "Записать расход в пределах баланса питомца")
     public ResponseEntity<ExpenseView> spend(@Valid @RequestBody CreateExpense request,
             @RequestHeader(name = "Idempotency-Key", required = false) String key) {
+        auth.admin();
         return response(ledger.spend(request, key));
     }
 

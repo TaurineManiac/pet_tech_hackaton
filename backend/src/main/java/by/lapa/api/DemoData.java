@@ -47,12 +47,12 @@ class DemoData implements ApplicationRunner {
     private void add(int photo, String name, Species species, int age, Gender gender,
                      String shelter, String city, String goal, String story, int target, int raised, int spent) {
         PetView pet = catalog.create(new CreatePet(name, species, age, goal + ". " + story, shelter,
-                BigDecimal.valueOf(target), city, species == Species.OTHER ? "Кролик" : null, gender, null));
+                BigDecimal.valueOf(target), city, species == Species.OTHER ? "Кролик" : null, gender, null), null);
         if (gallery) {
             pets.findById(pet.id()).orElseThrow().photoUrl = "/images/pets.webp#" + photo;
         }
         ledger.donate(new CreateDonation(pet.id(), BigDecimal.valueOf(raised), null, true,
-                "Тестовый взнос"), "demo-donation-" + photo);
+                "Тестовый взнос"), "demo-donation-" + photo, null);
         if (spent > 0) {
             Category category = photo == 5 ? Category.FOOD : Category.MEDICINE;
             String label = photo == 5 ? "Корм для Марса" : photo == 4 ? "Вакцина и осмотр" : "Занятие по реабилитации";

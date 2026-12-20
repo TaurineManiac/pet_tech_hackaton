@@ -125,7 +125,9 @@ export function Card({
   toggle,
   eager,
   exact,
+  owned,
 }: {
+  owned: boolean
   pet: Pet
   exact: boolean
   open: () => void
@@ -165,13 +167,13 @@ export function Card({
         <p className="purpose">{pet.description.split('. ')[0]}</p>
         <Funding pet={pet} />
         <div className={exact ? 'card-actions exact' : 'card-actions'}>
-          {!closed && (
+          {!closed && !owned && (
             <button className="button yellow" onClick={donate}>
               {exact ? 'Внести ' + money(pet.remainingAmount) : 'Помочь'}
             </button>
           )}
           <button className="button soft" onClick={open}>
-            Подробнее <ArrowRight size={18} />
+            {owned ? 'Твоя публикация' : 'Подробнее'} <ArrowRight size={18} />
           </button>
         </div>
       </div>
