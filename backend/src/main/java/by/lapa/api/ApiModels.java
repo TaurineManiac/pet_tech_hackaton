@@ -16,6 +16,9 @@ public final class ApiModels {
     public enum Status { ACTIVE, COMPLETED }
     public enum Category { FOOD, MEDICINE, SHELTER, TRANSPORT, HYGIENE, OTHER }
 
+    @Schema(example = """
+            {"name":"Боня","species":"DOG","ageMonths":24,"description":"Обследование перед переездом в семью","shelter":"Друг","targetAmount":50,"city":"Минск"}
+            """)
     public record CreatePet(
             @Schema(example = "Боня") @NotBlank @Size(max = 80) String name,
             @Schema(example = "DOG") @NotNull Species species,
@@ -31,6 +34,9 @@ public final class ApiModels {
             @Schema(example = "", description = "HTTPS. Оставьте пустым для локальной заглушки.")
             @Size(max = 500) String photoUrl) {}
 
+    @Schema(example = """
+            {"petId":1,"amount":10,"donorName":"Саша","anonymous":false}
+            """)
     public record CreateDonation(
             @Schema(example = "1") @NotNull @Positive Long petId,
             @Schema(example = "10.00") @NotNull @Positive @Digits(integer = 10, fraction = 2) BigDecimal amount,
@@ -38,6 +44,9 @@ public final class ApiModels {
             @Schema(defaultValue = "false") @JsonAlias("isAnonymous") Boolean anonymous,
             @Schema(example = "Скорее поправляйся!") @Size(max = 500) String comment) {}
 
+    @Schema(example = """
+            {"petId":1,"amount":5,"title":"Корм","category":"FOOD"}
+            """)
     public record CreateExpense(
             @Schema(example = "1") @NotNull @Positive Long petId,
             @Schema(example = "5.00") @NotNull @Positive @Digits(integer = 10, fraction = 2) BigDecimal amount,
