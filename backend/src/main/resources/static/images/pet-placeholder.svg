@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480" role="img" aria-labelledby="title">
+  <title id="title">Фото питомца пока нет</title>
+  <rect width="720" height="480" fill="#ffcf37"/>
+  <circle cx="360" cy="240" r="163" fill="#ffe994"/>
+  <g transform="translate(360 240) rotate(-12)" fill="#06473b">
+    <ellipse cx="-86" cy="-20" rx="22" ry="32" transform="rotate(-22 -86 -20)"/>
+    <ellipse cx="-32" cy="-68" rx="25" ry="35" transform="rotate(-8 -32 -68)"/>
+    <ellipse cx="32" cy="-68" rx="25" ry="35" transform="rotate(8 32 -68)"/>
+    <ellipse cx="86" cy="-20" rx="22" ry="32" transform="rotate(22 86 -20)"/>
+    <path d="M-72 45 Q0 -70 72 45 C105 96 57 108 21 96 Q0 89 -21 96 C-57 108 -105 96 -72 45"/>
+  </g>
+</svg>

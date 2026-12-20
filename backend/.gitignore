@@ -1,0 +1,16 @@
+/target/
+/data/
+*.mv.db
+*.trace.db
+*.lock.db
+*.log
+.env
+.env.*
+!.env.example
+.idea/
+*.iml
+.project
+.classpath
+.settings/
+.vscode/
+.DS_Store
