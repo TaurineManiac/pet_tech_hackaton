@@ -19,12 +19,15 @@ class PetService {
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     private final PetRepository pets;
 
-    PetService(PetRepository pets) {
+    private final CatalogCache cache;
+
+    PetService(PetRepository pets, CatalogCache cache) {
+        this.cache = cache;
         this.pets = pets;
     }
 
     @Transactional
-    public PetView create(CreatePet input) {
+    public PetView create(CreatePet input, Long ownerId) {
         Pet pet = new Pet();
         pet.name = Inputs.required("name", input.name());
         pet.species = input.species();
@@ -37,7 +40,9 @@ class PetService {
         pet.gender = input.gender() == null ? Gender.UNKNOWN : input.gender();
         pet.photoUrl = Inputs.httpsLink("photoUrl", input.photoUrl());
         pet.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        pet.ownerId = ownerId;
         pets.save(pet);
+        cache.changed();
         return get(pet.id);
     }
 
@@ -53,7 +58,7 @@ class PetService {
     public List<PetView> search(String q, Species species, String city, Status status, BigDecimal budget) {
         String term = Inputs.clean(q);
         String place = Inputs.clean(city);
-        return all().stream()
+        return cache.read(this::all).stream()
                 .filter(p -> species == null || p.species() == species)
                 .filter(p -> status == null || p.status() == status)
                 .filter(p -> place == null || place.equalsIgnoreCase(p.city()))

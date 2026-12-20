@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:api_tests;DB_CLOSE_DELAY=-1",
         "spring.jpa.hibernate.ddl-auto=create-drop", "app.seed-demo=false",
-        "app.allowed-origins=http://localhost:5173"})
+        "app.allowed-origins=http://localhost:5173","APP_ADMIN_PASSWORD=test-only-pass-928"})
 @Transactional
 class LapaApiTest {
     @Autowired MockMvc http;
@@ -31,8 +31,59 @@ class LapaApiTest {
         {"name":" Боня ","species":"DOG","ageMonths":0,"description":"Сбор на обследование",
          "shelter":"Друг","targetAmount":50.00,"city":"Минск"}""";
 
+    private String adminToken;
+    private String userToken;
+
+    private String token(String action, String login, String password) throws Exception {
+        var response = http.perform(post("/api/auth/" + action).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("login", login, "password", password))))
+                .andExpect(status().is2xxSuccessful()).andReturn().getResponse();
+        return "Bearer " + json.readTree(response.getContentAsString()).get("token").asText();
+    }
+
+    @org.junit.jupiter.api.BeforeEach
+    void signIn() throws Exception {
+        adminToken = token("login", "admin", "test-only-pass-928");
+        userToken = token("register", "user1", "test-user-123");
+    }
+
+    @Test
+    void moderationAndOwnership() throws Exception {
+        http.perform(post("/api/pets").header("Authorization", userToken)
+                .contentType(MediaType.APPLICATION_JSON).content(PET)).andExpect(status().isForbidden());
+        var created = send("/api/pet-requests", PET).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.state").value("PENDING")).andReturn().getResponse();
+        long requestId = json.readTree(created.getContentAsString()).get("id").asLong();
+        http.perform(get("/api/pets")).andExpect(jsonPath("$").isEmpty());
+        String action = "/api/admin/pet-requests/" + requestId + "/approve";
+        http.perform(post(action).header("Authorization", userToken)).andExpect(status().isForbidden());
+        var accepted = http.perform(post(action).header("Authorization", adminToken))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        long id = json.readTree(accepted.getContentAsString()).get("petId").asLong();
+        http.perform(post(action).header("Authorization", adminToken)).andExpect(status().isConflict());
+        donate(id, "1").andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("OWN_PET"));
+        String anon = "{\"petId\":" + id + ",\"amount\":1,\"anonymous\":true}";
+        send("/api/donations", anon).andExpect(status().isForbidden());
+        http.perform(post("/api/donations").contentType(MediaType.APPLICATION_JSON).content(anon))
+                .andExpect(status().isUnauthorized());
+        userToken = token("register", "user2", "test-user-456");
+        send("/api/donations", anon).andExpect(status().isCreated()).andExpect(jsonPath("$.donorName").value(nullValue()));
+        http.perform(get("/api/pet-requests/mine").header("Authorization", userToken)).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void rejectAndLogout() throws Exception {
+        var response = send("/api/pet-requests", PET).andReturn().getResponse();
+        long id = json.readTree(response.getContentAsString()).get("id").asLong();
+        http.perform(post("/api/admin/pet-requests/" + id + "/reject").header("Authorization", adminToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("REJECTED"));
+        http.perform(get("/api/pets")).andExpect(jsonPath("$").isEmpty());
+        http.perform(post("/api/auth/logout").header("Authorization", userToken)).andExpect(status().isNoContent());
+        http.perform(get("/api/auth/me").header("Authorization", userToken)).andExpect(status().isUnauthorized());
+    }
+
     private ResultActions send(String path, String body) throws Exception {
-        return http.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body));
+        return http.perform(post(path).header("Authorization", path.equals("/api/pets") || path.equals("/api/expenses") ? adminToken : userToken).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private long pet() throws Exception {
@@ -52,7 +103,7 @@ class LapaApiTest {
     }
 
     private ResultActions expense(long id, String amount, String key) throws Exception {
-        return http.perform(post("/api/expenses").contentType(MediaType.APPLICATION_JSON)
+        return http.perform(post("/api/expenses").header("Authorization", adminToken).contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", key).content("""
                 {"petId":%d,"amount":%s,"title":"Корм","category":"FOOD"}""".formatted(id, amount)));
     }
@@ -113,12 +164,12 @@ class LapaApiTest {
         String body = """
             {"petId":%d,"amount":10,"isAnonymous":true,"donorName":"Не сохранять"}""".formatted(pet);
         for (int expected : new int[]{201, 200}) {
-            http.perform(post("/api/donations").header("Idempotency-Key", "receipt-1")
+            http.perform(post("/api/donations").header("Authorization", userToken).header("Idempotency-Key", "receipt-1")
                     .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().is(expected)).andExpect(jsonPath("$.anonymous").value(true))
                     .andExpect(jsonPath("$.donorName").value(nullValue()));
         }
-        http.perform(post("/api/donations").header("Idempotency-Key", "receipt-1")
+        http.perform(post("/api/donations").header("Authorization", userToken).header("Idempotency-Key", "receipt-1")
                 .contentType(MediaType.APPLICATION_JSON).content(body.replace(":10,", ":11,")))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
         http.perform(get("/api/donations")).andExpect(jsonPath("$", hasSize(1)))

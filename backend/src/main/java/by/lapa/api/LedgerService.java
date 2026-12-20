@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 class LedgerService {
     record Result<T>(T value, boolean created) {}
 
+    private final CatalogCache cache;
     private final PetService catalog;
     private final PetRepository pets;
     private final DonationRepository donations;
@@ -21,7 +22,8 @@ class LedgerService {
     private final AdoptionRequestRepository interests;
 
     LedgerService(PetService catalog, PetRepository pets, DonationRepository donations,
-                  ExpenseRepository expenses, AdoptionRequestRepository interests) {
+                  ExpenseRepository expenses, AdoptionRequestRepository interests, CatalogCache cache) {
+        this.cache = cache;
         this.catalog = catalog;
         this.pets = pets;
         this.donations = donations;
@@ -37,8 +39,11 @@ class LedgerService {
     }
 
     @Transactional
-    public Result<DonationView> donate(CreateDonation input, String key) {
+    public Result<DonationView> donate(CreateDonation input, String key, Long actorId) {
         Pet pet = lock(input.petId(), key);
+        if (pet.ownerId != null && pet.ownerId.equals(actorId)) {
+            throw Auth.forbidden("OWN_PET", "Нельзя пожертвовать своему питомцу.");
+        }
         Donation next = new Donation(pet, key, input);
         if (key != null) {
             var existing = donations.findByPetIdAndRequestKey(pet.id, key);
@@ -60,6 +65,7 @@ class LedgerService {
             throw ApiProblem.conflict("EXCEEDS_TARGET",
                     "До цели осталось " + remaining.toPlainString() + " BYN. Уменьшите сумму.");
         }
+        cache.changed();
         return new Result<>(donations.save(next).view(), true);
     }
 
@@ -85,6 +91,7 @@ class LedgerService {
             throw ApiProblem.conflict("INSUFFICIENT_BALANCE",
                     "На балансе питомца только " + balance.toPlainString() + " BYN.");
         }
+        cache.changed();
         return new Result<>(expenses.save(next).view(), true);
     }
 
@@ -95,6 +102,7 @@ class LedgerService {
             var existing = interests.findByPetIdAndRequestKey(petId, key);
             if (existing.isPresent()) return new Result<>(existing.get().view(), false);
         }
+        cache.changed();
         return new Result<>(interests.save(new AdoptionRequest(pet, key)).view(), true);
     }
 

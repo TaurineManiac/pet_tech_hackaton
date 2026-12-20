@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Лапа · Заявки</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px;max-width:760px;background:#faf9f4;color:#123e34;font:16px/1.5 system-ui}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:30px;margin:12px 0}h2{font-size:21px;margin:0 0 12px}
+article,form{padding:22px;border:1px solid #d5e0dc;border-radius:20px;background:white;margin:14px 0;overflow-wrap:anywhere}
+button,input,textarea,select{font:inherit;border:1px solid #bbccc7;border-radius:10px;padding:10px 14px}
+input,textarea,select{width:100%;margin:4px 0 12px;color:inherit;background:white}
+button{background:#10493d;color:white;cursor:pointer;border:none;font-weight:600}
+button.secondary{color:#10493d;background:#e6f2ec}button.approve{background:#ffdf64;color:#123e34}
+button:disabled{opacity:.55}#notice{color:#913520}small{color:#44655c}a{color:inherit}
+</style>
+<header><h1>Лапа · Заявки</h1><button id="leave" class="secondary" hidden>Выйти</button></header>
+<div id="notice" role="alert"></div>
+<form id="access"><h2>Вход в кабинет</h2>
+<label>Логин<input name="login" required pattern="[a-zA-Z0-9._\-]{3,40}" autocomplete="username"></label>
+<small>3–40 символов, латиница, цифры, точка, дефис или подчёркивание</small><br>
+<label>Пароль<input type="password" name="password" minlength="8" maxlength="72" autocomplete="current-password" required></label>
+<div class="row"><button value="login">Войти</button><button class="secondary" value="register">Зарегистрироваться</button></div></form>
+<section id="panel" hidden><div class="row"><strong id="who"></strong><button class="secondary" id="refresh">Обновить</button></div>
+<form id="apply"><h2>Заявка на публикацию</h2>
+<label>Имя<input name="name" required maxlength="80"></label>
+<label>Приют<input name="shelter" required maxlength="120"></label>
+<label>Вид<select name="species"><option value="CAT">Кошка</option><option value="DOG">Собака</option><option value="OTHER">Другое</option></select></label>
+<label>Возраст в месяцах<input type="number" min="0" name="ageMonths" required></label>
+<label>Цель, BYN<input type="number" min=".01" step=".01" name="targetAmount" required></label>
+<label>Описание<textarea name="description" maxlength="2000" required></textarea></label>
+<label>Фото по ссылке HTTPS<input type="url" name="photoUrl" maxlength="500"></label>
+<button>Отправить на проверку</button></form>
+<div id="items"></div></section>
+<script>
+const el=id=>document.getElementById(id);
+let session;
+function reset(){session=null;el('panel').hidden=el('leave').hidden=true;el('access').hidden=false;el('items').replaceChildren();el('apply').reset()}
+async function api(path,body){
+ const headers={};
+ if(session)headers.Authorization='Bearer '+session.token;
+ if(body)headers['Content-Type']='application/json';
+ const response=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers,body:body?JSON.stringify(body):undefined});
+ if(response.status===204)return;
+ const data=await response.json();
+ if(!response.ok){if(response.status===401)reset();throw Error([data.message,...Object.values(data.fields||{})].join(' '))}
+ return data
+}
+async function run(action){
+ el('notice').textContent='';
+ document.querySelectorAll('button').forEach(b=>b.disabled=true);
+ try{await action()}catch(error){el('notice').textContent=error.message}
+ finally{document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+}
+async function refresh(){
+ const admin=session.user.admin;
+ const rows=await api(admin?'admin/pet-requests':'pet-requests/mine');
+ el('items').replaceChildren();
+ if(!rows.length)el('items').textContent=admin?'Очередь пуста':'Заявок пока нет';
+ for(const r of rows){
+ const card=document.createElement('article'),p=r.pet;
+ function line(tag,txt){const n=document.createElement(tag);n.textContent=txt;card.append(n);return n}
+ line('small','#'+r.id+' · '+r.applicant+' · '+({PENDING:'На проверке',APPROVED:'Опубликовано',REJECTED:'Отклонено'})[r.state]);
+ line('h2',p.name+' · '+p.targetAmount+' BYN');
+ line('div',[p.shelter,p.city,p.species,p.breed,p.gender,p.ageMonths+' мес.'].filter(Boolean).join(' · '));
+ line('p',p.description);
+ if(p.photoUrl){const a=line('a','Открыть фото');a.href=p.photoUrl;a.target='_blank';a.rel='noopener noreferrer'}
+ if(admin){
+ const actions=line('div','');actions.className='row';
+ for(const [op,title] of [['approve','Опубликовать'],['reject','Отклонить']]){
+ const b=document.createElement('button');b.textContent=title;b.className=op==='approve'?'approve':'secondary';
+ b.onclick=()=>run(async()=>{await api('admin/pet-requests/'+r.id+'/'+op,null);await refresh()});actions.append(b)
+ }}
+ el('items').append(card)
+ }}
+el('access').onsubmit=e=>{e.preventDefault();run(async()=>{
+ session=await api('auth/'+(e.submitter?.value||'login'),Object.fromEntries(new FormData(e.target)));
+ e.target.reset();el('access').hidden=true;el('panel').hidden=el('leave').hidden=false;
+ el('apply').hidden=session.user.admin;el('who').textContent=session.user.admin?'На проверке':'Мои заявки · '+session.user.login;await refresh()
+})};
+el('apply').onsubmit=e=>{e.preventDefault();run(async()=>{
+ const p=Object.fromEntries(new FormData(e.target));p.ageMonths=Number(p.ageMonths);p.targetAmount=Number(p.targetAmount);
+ await api('pet-requests',p);e.target.reset();await refresh()
+})};
+el('refresh').onclick=()=>run(refresh);
+el('leave').onclick=()=>run(async()=>{try{await api('auth/logout',null)}finally{reset()}});
+</script></html>

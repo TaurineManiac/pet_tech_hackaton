@@ -12,6 +12,8 @@ import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @SpringBootApplication
+@io.swagger.v3.oas.annotations.security.SecurityScheme(name="session",
+        type=io.swagger.v3.oas.annotations.enums.SecuritySchemeType.HTTP, scheme="bearer")
 @OpenAPIDefinition(info = @Info(title = "Лапа · API", version = "1.0",
         description = "Каталог питомцев и прозрачные сборы. Валюта BYN. Взносы тестовые, деньги не списываются."))
 public class LapaApplication {
@@ -27,7 +29,7 @@ public class LapaApplication {
             @Override
             public void addCorsMappings(CorsRegistry registry) {
                 registry.addMapping("/api/**").allowedOrigins(allowed)
-                        .allowedHeaders("Content-Type", "Idempotency-Key")
+                        .allowedHeaders("Content-Type", "Idempotency-Key", "Authorization")
                         .allowedMethods("GET", "POST", "OPTIONS").maxAge(1800);
             }
 

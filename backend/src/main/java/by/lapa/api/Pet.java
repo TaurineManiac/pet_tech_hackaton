@@ -13,6 +13,8 @@ import org.hibernate.annotations.Check;
 public class Pet {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     Long id;
+    // Existing and demo pets have no account owner.
+    Long ownerId;
     @Column(nullable = false, length = 80)
     String name;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 30)
