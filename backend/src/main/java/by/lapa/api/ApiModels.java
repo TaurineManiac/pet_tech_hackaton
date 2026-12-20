@@ -35,7 +35,7 @@ public final class ApiModels {
             @Schema(example = "1") @NotNull @Positive Long petId,
             @Schema(example = "10.00") @NotNull @Positive @Digits(integer = 10, fraction = 2) BigDecimal amount,
             @Schema(example = "Саша") @Size(max = 100) String donorName,
-            @JsonAlias("isAnonymous") boolean anonymous,
+            @Schema(defaultValue = "false") @JsonAlias("isAnonymous") Boolean anonymous,
             @Schema(example = "Скорее поправляйся!") @Size(max = 500) String comment) {}
 
     public record CreateExpense(

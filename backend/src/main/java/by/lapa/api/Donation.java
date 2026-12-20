@@ -25,7 +25,7 @@ class Donation extends PetEntry {
     Donation(Pet pet, String key, CreateDonation input) {
         super(pet, key);
         amount = input.amount().setScale(2);
-        anonymous = input.anonymous();
+        anonymous = Boolean.TRUE.equals(input.anonymous());
         donorName = anonymous ? null : Inputs.required("donorName", input.donorName());
         comment = Inputs.clean(input.comment());
     }
