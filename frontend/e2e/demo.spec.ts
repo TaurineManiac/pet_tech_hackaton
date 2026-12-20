@@ -44,6 +44,11 @@ test('Desktop, tablet and narrow phones keep the catalog, forms, filters and rep
   await p.evaluate(() => document.fonts.ready.then(() => true))
   for (const width of [1440, 1171, 1001, 900, 836, 768, 701, 640, 561, 414, 390, 360, 320]) {
     await p.setViewportSize({ width, height: 804 })
+    // WebKit applies responsive media queries on the next rendered frame.
+    await p.evaluate(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
     await fits(p)
   }
   await button(p, 'Подобрать').click()
